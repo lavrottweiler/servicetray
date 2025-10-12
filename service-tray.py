@@ -14,14 +14,6 @@ ICON_RED = os.path.join(ICON_DIR, "red.png")
 UPDATE_INTERVAL = 5  # seconds
 CONFIG_FILE = os.path.join(os.path.dirname(__file__), "services.conf")
 
-# Service port configuration
-SERVICE_PORTS = {
-    "ComfyUI": "8188",
-    "Whisper": "9000", 
-    "Forge": "7860",
-    "Ollama": "11434"
-}
-
 # ----------------------------
 # HELPER FUNCTIONS
 # ----------------------------
@@ -92,15 +84,23 @@ def update_sudoers():
     """Update /etc/sudoers.d/service-tray with NOPASSWD for listed services"""
     try:
         sudoers_file = "/etc/sudoers.d/service-tray"
-        services = [service for service in read_services_config().values()]
-        if not services:
+        services = read_services_config()
+        service_names = [service[0] for service in services.values()]  # Extract just the service names
+        if not service_names:
             return
         rules = f"{os.getenv('USER')} ALL=(ALL) NOPASSWD: " + \
-                ", ".join([f"/bin/systemctl {cmd} {srv}" for srv in services for cmd in ["start","stop","restart","status","enable","disable"]])
+                ", ".join([f"/bin/systemctl {cmd} {srv}" for srv in service_names for cmd in ["start","stop","restart","status","enable","disable"]])
         subprocess.run(["sudo", "tee", sudoers_file], input=rules.encode(), check=True)
         subprocess.run(["sudo", "chmod", "440", sudoers_file], check=True)
     except Exception as e:
         print("Failed to update sudoers:", e)
+
+# ----------------------------
+# REFRESH FUNCTION
+# ----------------------------
+def refresh_services(menu_item=None):
+    build_menu()       # rebuild menu with new services
+    return False  # Return False to remove the timeout
 
 # ----------------------------
 # MENU BUILD
@@ -122,7 +122,7 @@ def build_menu():
         # Create the main menu item
         main_item = Gtk.MenuItem(label=main_label)
         
-        # Create submenu for right-click functionality
+        # Create submenu for hover functionality
         submenu = Gtk.Menu()
         
         # Start/Stop submenu item
@@ -152,6 +152,11 @@ def build_menu():
         menu.append(main_item)
         menu_items.append(main_item)
 
+    # Separator
+    separator = Gtk.SeparatorMenuItem()
+    separator.show()
+    menu.append(separator)
+
     # Refresh Services menu item
     refresh_item = Gtk.MenuItem(label="Refresh Services")
     refresh_item.connect("activate", refresh_services)
@@ -177,29 +182,40 @@ def toggle_service_enablement_and_refresh(service_name):
     if toggle_service_enablement(service_name):
         # Refresh after a short delay to show updated status
         GLib.timeout_add(1000, refresh_services)
-
-# ----------------------------
-# REFRESH FUNCTION
-# ----------------------------
-def refresh_services(menu_item=None):
-    update_sudoers()   # update sudoers for listed services
-    build_menu()       # rebuild menu with new services
-    return False  # Return False to remove the timeout
-
 # ----------------------------
 # UPDATE ICON FUNCTION
 # ----------------------------
 def update_icon():
     any_active = False
     services = read_services_config()
+    
     for item, (name, (service, port)) in zip(menu_items, services.items()):
         state = get_service_state(service)
         item.set_label(f"{state.upper()} - {name} - Port: {port}")
         if state == "active":
             any_active = True
 
-    indicator.set_icon(ICON_GREEN if any_active else ICON_RED)
-    return True  # Keep GLib timeout running
+        # Update submenu items
+        submenu = item.get_submenu()
+        if submenu:
+            # Update Start/Stop item
+            start_stop_item = submenu.get_children()[0]
+            start_stop_label = "Stop" if state == "active" else "Start"
+            start_stop_item.set_label(start_stop_label)
+            
+            # Update Enable/Disable item
+            enable_disable_item = submenu.get_children()[1]
+            enabled_state = is_service_enabled(service)
+            enable_disable_label = "Disable" if enabled_state else "Enable"
+            enable_disable_item.set_label(enable_disable_label)
+
+    # Update icon based on service states
+    if any_active:
+        indicator.set_icon(ICON_GREEN)
+    else:
+        indicator.set_icon(ICON_RED)
+        
+    return True  # Keep GLib timeout running        
 
 # ----------------------------
 # INIT
@@ -213,10 +229,15 @@ indicator = AppIndicator3.Indicator.new(
 )
 indicator.set_status(AppIndicator3.IndicatorStatus.ACTIVE)
 
+# Create a compact menu
 menu = Gtk.Menu()
+menu.set_reserve_toggle_size(False)  # Remove arrow indicator
 
 build_menu()
 indicator.set_menu(menu)
+
+# Update sudoers once at startup
+update_sudoers()
 
 # Start periodic updates
 GLib.timeout_add_seconds(UPDATE_INTERVAL, update_icon)
