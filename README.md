@@ -1,6 +1,8 @@
 # Service Tray
 
-**Service Tray** is a lightweight tray application for Linux that allows you to monitor and control systemd services directly from your desktop. It shows a status icon (green/red) depending on whether services are active and provides a right-click menu to toggle, refresh, or quit services.
+**Version: 1.2.0**
+
+**Service Tray** is a lightweight tray application for Linux that allows you to monitor and control systemd services directly from your desktop. It shows a status icon (green/red) depending on whether services are active and provides a menu to toggle, refresh, or quit services.
 
 ---
 
@@ -10,12 +12,18 @@
   - **Green** if at least one service is running.  
   - **Red** if all services are stopped.  
 - **Dynamic Menu:**  
-  - Lists services from a configuration file.  
-  - Right-click menu includes `Refresh Services` and `Quit`.  
+  - Lists services from a configuration file with port information.  
+  - Shows service status, name, and port number.  
+  - Hover over any service to reveal submenu with additional options.  
+- **Service Management:**  
+  - **Left-click** on service: Toggle start/stop  
+  - **Hover** on service: Shows submenu with Start/Stop and Enable/Disable options  
 - **Automatic Updates:**  
   - Icon and service status update every 5 seconds.  
 - **Easy Autostart:**  
   - Installs itself to start at user login.  
+- **System-wide Access:**  
+  - Available as `service-tray` command from anywhere in terminal  
 - **Sudo Security:**  
   - User types password only once per session when toggling services.  
 
@@ -41,6 +49,7 @@ This will:
 - Install all necessary dependencies for Debian/Ubuntu, Arch/Manjaro, or Fedora.
 - Make `service-tray.py` executable.
 - Copy default icons to the `icons` directory.
+- Create a system-wide command `service-tray`.
 - Create an autostart entry so Service Tray launches at login.
 - Launch Service Tray immediately.
 
@@ -59,13 +68,28 @@ Display Name = systemd-service-name
 Example:
 
 ```
+ComfyUI = comfyui.service
 Whisper = whisper.service
-Forge = forge.service
+Forge = forgeui.service
 Ollama = ollama.service
 ```
 
+Service ports are defined in the application and displayed alongside each service.
+
 - Lines starting with `#` are ignored.  
-- To add or remove services, edit this file and then right-click the tray icon and select **Refresh Services**.
+- To add or remove services, edit this file and then click **Refresh Services** in the menu.
+
+---
+
+## Usage
+
+- **Toggle Service:** Left-click a service in the menu to start/stop it.  
+- **Service Submenu:** Hover over any service to reveal additional options:
+  - **Start/Stop** - Toggle service state
+  - **Enable/Disable** - Toggle automatic startup on boot
+- **Refresh Services:** Click **Refresh Services** to reload `services.conf`.  
+- **Quit:** Click **Quit** to exit the application.  
+- **System Command:** Run `service-tray` from anywhere in terminal to launch the application.
 
 ---
 
@@ -75,14 +99,6 @@ Ollama = ollama.service
 - Custom icons can be placed in `icons` directory:  
   - `green.png` – icon when at least one service is running  
   - `red.png` – icon when all services are stopped  
-
----
-
-## Usage
-
-- **Toggle Service:** Left-click a service in the menu to start/stop it.  
-- **Refresh Services:** Right-click → **Refresh Services** to reload `services.conf`.  
-- **Quit:** Right-click → **Quit** to exit the application.  
 
 ---
 
@@ -102,7 +118,7 @@ Dependencies are automatically installed via `install.sh`:
 
 ## Security
 
-- Service Tray uses sudo to start/stop/restart services.  
+- Service Tray uses sudo to start/stop/restart/enable/disable services.  
 - The first time a service is toggled, you will be prompted for your password.  
 - After that, sudo rules are cached until the session ends.
 
@@ -125,6 +141,14 @@ sudo apt install python3-gi gir1.2-appindicator3-0.1 python3-dev
 
 ---
 
+## Version
+
+Current Version: 1.2.0
+
+See [CHANGELOG.md](CHANGELOG.md) for detailed version history and changes.
+
+---
+
 ## License
 
 This project is licensed under the MIT License.
@@ -142,4 +166,8 @@ This project is licensed under the MIT License.
 
 ## Author
 
-Your Name – [Your GitHub Profile](https://github.com/YOUR_USERNAME)
+LavRottweiler – [GitHub Profile](https://github.com/lavrottweiler)
+
+---
+
+*Last Updated: October 12, 2025*

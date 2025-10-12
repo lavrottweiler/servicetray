@@ -14,11 +14,19 @@ ICON_RED = os.path.join(ICON_DIR, "red.png")
 UPDATE_INTERVAL = 5  # seconds
 CONFIG_FILE = os.path.join(os.path.dirname(__file__), "services.conf")
 
+# Service port configuration
+SERVICE_PORTS = {
+    "ComfyUI": "8188",
+    "Whisper": "9000", 
+    "Forge": "7860",
+    "Ollama": "11434"
+}
+
 # ----------------------------
 # HELPER FUNCTIONS
 # ----------------------------
 def read_services_config():
-    """Read services.conf and return a dict of DisplayName: ServiceName"""
+    """Read services.conf and return a dict of DisplayName: (ServiceName, Port)"""
     services = {}
     if os.path.exists(CONFIG_FILE):
         with open(CONFIG_FILE, 'r') as f:
@@ -27,8 +35,17 @@ def read_services_config():
                 if line.startswith("#") or not line:
                     continue
                 if "=" in line:
-                    name, service = line.split("=", 1)
-                    services[name.strip()] = service.strip()
+                    # Format: DisplayName=ServiceName:Port
+                    name, service_and_port = line.split("=", 1)
+                    service_and_port = service_and_port.strip()
+                    
+                    # Check if port is specified
+                    if ":" in service_and_port:
+                        service_name, port = service_and_port.split(":", 1)
+                        services[name.strip()] = (service_name.strip(), port.strip())
+                    else:
+                        # Default port if not specified
+                        services[name.strip()] = (service_and_port, "N/A")
     return services
 
 def get_service_state(service_name):
@@ -42,11 +59,34 @@ def get_service_state(service_name):
     except subprocess.CalledProcessError:
         return "inactive"
 
+def is_service_enabled(service_name):
+    """Check if service is enabled to start automatically"""
+    try:
+        result = subprocess.run(
+            ["systemctl", "is-enabled", service_name], 
+            capture_output=True, 
+            text=True
+        )
+        return result.returncode == 0 and "enabled" in result.stdout
+    except:
+        return False
+
 def toggle_service(service_name):
     """Toggle the service on/off"""
     state = get_service_state(service_name)
     action = "stop" if state == "active" else "start"
     subprocess.run(["sudo", "systemctl", action, service_name])
+
+def toggle_service_enablement(service_name):
+    """Toggle service enable/disable state"""
+    try:
+        current_state = is_service_enabled(service_name)
+        command = "enable" if not current_state else "disable"
+        subprocess.run(["sudo", "systemctl", command, service_name], check=True)
+        return True
+    except Exception as e:
+        print(f"Failed to toggle service enablement: {e}")
+        return False
 
 def update_sudoers():
     """Update /etc/sudoers.d/service-tray with NOPASSWD for listed services"""
@@ -56,7 +96,7 @@ def update_sudoers():
         if not services:
             return
         rules = f"{os.getenv('USER')} ALL=(ALL) NOPASSWD: " + \
-                ", ".join([f"/bin/systemctl {cmd} {srv}" for srv in services for cmd in ["start","stop","restart","status"]])
+                ", ".join([f"/bin/systemctl {cmd} {srv}" for srv in services for cmd in ["start","stop","restart","status","enable","disable"]])
         subprocess.run(["sudo", "tee", sudoers_file], input=rules.encode(), check=True)
         subprocess.run(["sudo", "chmod", "440", sudoers_file], check=True)
     except Exception as e:
@@ -74,12 +114,43 @@ def build_menu():
 
     # Add dynamic service items
     services = read_services_config()
-    for name, service in services.items():
-        item = Gtk.MenuItem(label=f"{get_service_state(service).upper()} - {name}")
-        item.connect("activate", lambda w, s=service: toggle_service(s))
-        item.show()
-        menu.append(item)
-        menu_items.append(item)
+    for name, (service, port) in services.items():
+        # Create main service menu item with port information
+        state = get_service_state(service)
+        main_label = f"{state.upper()} - {name} - Port: {port}"
+        
+        # Create the main menu item
+        main_item = Gtk.MenuItem(label=main_label)
+        
+        # Create submenu for right-click functionality
+        submenu = Gtk.Menu()
+        
+        # Start/Stop submenu item
+        start_stop_label = "Stop" if state == "active" else "Start"
+        start_stop_item = Gtk.MenuItem(label=start_stop_label)
+        start_stop_item.connect("activate", lambda w, s=service: toggle_service(s))
+        submenu.append(start_stop_item)
+        
+        # Enable/Disable submenu item
+        enabled_state = is_service_enabled(service)
+        enable_disable_label = "Disable" if enabled_state else "Enable"
+        enable_disable_item = Gtk.MenuItem(label=enable_disable_label)
+        enable_disable_item.connect("activate", lambda w, s=service: toggle_service_enablement_and_refresh(s))
+        submenu.append(enable_disable_item)
+        
+        # Show all submenu items
+        start_stop_item.show()
+        enable_disable_item.show()
+        
+        # Set submenu for main item
+        main_item.set_submenu(submenu)
+        
+        # Connect left-click to toggle service
+        main_item.connect("button-press-event", on_service_click, service)
+        
+        main_item.show()
+        menu.append(main_item)
+        menu_items.append(main_item)
 
     # Refresh Services menu item
     refresh_item = Gtk.MenuItem(label="Refresh Services")
@@ -93,12 +164,27 @@ def build_menu():
     quit_item.show()
     menu.append(quit_item)
 
+def on_service_click(widget, event, service_name):
+    """Handle service click events - left click toggles, right click shows submenu"""
+    if event.button == 1:  # Left click
+        toggle_service(service_name)
+        # Refresh after a short delay to show updated status
+        GLib.timeout_add(1000, refresh_services)
+    # Right click (button == 3) automatically shows the submenu in GTK
+
+def toggle_service_enablement_and_refresh(service_name):
+    """Toggle service enablement and refresh the menu"""
+    if toggle_service_enablement(service_name):
+        # Refresh after a short delay to show updated status
+        GLib.timeout_add(1000, refresh_services)
+
 # ----------------------------
 # REFRESH FUNCTION
 # ----------------------------
 def refresh_services(menu_item=None):
     update_sudoers()   # update sudoers for listed services
     build_menu()       # rebuild menu with new services
+    return False  # Return False to remove the timeout
 
 # ----------------------------
 # UPDATE ICON FUNCTION
@@ -106,9 +192,9 @@ def refresh_services(menu_item=None):
 def update_icon():
     any_active = False
     services = read_services_config()
-    for item, (name, service) in zip(menu_items, services.items()):
+    for item, (name, (service, port)) in zip(menu_items, services.items()):
         state = get_service_state(service)
-        item.set_label(f"{state.upper()} - {name}")
+        item.set_label(f"{state.upper()} - {name} - Port: {port}")
         if state == "active":
             any_active = True
 
@@ -137,4 +223,3 @@ GLib.timeout_add_seconds(UPDATE_INTERVAL, update_icon)
 update_icon()  # initial update
 
 Gtk.main()
-
