@@ -79,6 +79,218 @@ Service ports are defined in the application and displayed alongside each servic
 - Lines starting with `#` are ignored.  
 - To add or remove services, edit this file and then click **Refresh Services** in the menu.
 
+## Creating a forgeui.service File
+
+If you need to create a systemd service file for ForgeUI, follow these detailed steps:
+
+1. **Create the service file:**
+
+   ```bash
+   sudo nano /etc/systemd/system/forgeui.service
+   ```
+
+2. **Add the following content (adapt paths and user as needed):**
+
+   ```
+   [Unit]
+   Description=ForgeUI Service
+   After=network.target
+
+   [Service]
+   Type=simple
+   User=your-username
+   WorkingDirectory=/path/to/forgeui
+   ExecStart=/path/to/forgeui/venv/bin/python /path/to/forgeui/launch.py --listen --port 1234
+   Restart=always
+   RestartSec=10
+
+   [Install]
+   WantedBy=multi-user.target
+   ```
+
+   **Important fields to customize:**
+   - `User`: Replace with your actual username
+   - `WorkingDirectory`: Path to your ForgeUI installation directory
+   - `ExecStart`: Full path to the Python executable and the command to start ForgeUI
+   - `Description`: A description of your service
+
+3. **Save the file** (Ctrl+X, then Y, then Enter in nano).
+
+4. **Reload systemd to recognize the new service:**
+
+   ```bash
+   sudo systemctl daemon-reload
+   ```
+
+5. **Enable the service to start at boot:**
+
+   ```bash
+   sudo systemctl enable forgeui.service
+   ```
+
+6. **Start the service:**
+
+   ```bash
+   sudo systemctl start forgeui.service
+   ```
+
+7. **Verify the service is running:**
+
+   ```bash
+   sudo systemctl status forgeui.service
+   ```
+
+8. **Check service logs (if needed):**
+
+   ```bash
+   sudo journalctl -u forgeui.service -f
+   ```
+
+9. **Test that your service works with Service Tray:**
+   - Add `Forge = forgeui.service` to your `services.conf` file
+   - Click **Refresh Services** in the Service Tray menu
+   - You should now be able to manage the ForgeUI service from the tray
+
+## Creating a comfyui.service File (for comfy-cli installations)
+
+If you installed ComfyUI using comfy-cli, you need to create a systemd service file that works with the global `comfy` command. Follow these detailed steps:
+
+1. **Find the comfy command location:**
+
+   First, determine where the `comfy` command is installed:
+
+   ```bash
+   which comfy
+   ```
+
+   This will typically return something like `/home/your-username/.local/bin/comfy` or `/usr/local/bin/comfy`
+
+2. **Create the service file:**
+
+   ```bash
+   sudo nano /etc/systemd/system/comfyui.service
+   ```
+
+3. **Add the following content (adapt paths and user as needed):**
+
+   ```
+   [Unit]
+   Description=ComfyUI Application
+   After=network.target
+
+   [Service]
+   Type=simple
+   User=your-username
+   Group=your-username
+   WorkingDirectory=/path/to/your/ComfyUI/directory
+   Environment="PATH=/usr/local/bin:/usr/bin:/bin:/home/your-username/.local/bin"
+   ExecStart=/home/your-username/.local/bin/comfy launch -- --listen --port 8188
+   Restart=always
+   RestartSec=10
+   StandardOutput=journal
+   StandardError=journal
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+   **Important fields to customize:**
+   - `User` and `Group`: Replace with your actual username
+   - `WorkingDirectory`: Path to your ComfyUI installation directory (where comfy-cli installed it)
+   - `Environment`: Set the PATH to include where the `comfy` command is located (use the path from step 1)
+   - `ExecStart`: Full path to the `comfy` command with the launch subcommand
+   - `Description`: A description of your service
+   - Add any specific arguments after the `--` in the ExecStart line (like --port, --listen, --cuda-device, etc.)
+
+4. **Alternative approach using a shell script:**
+
+   If the direct command doesn't work properly, create a shell script first:
+
+   ```bash
+   nano /home/your-username/start_comfyui.sh
+   ```
+
+   Add this content:
+
+   ```bash
+   #!/bin/bash
+   export PATH="$PATH:/home/your-username/.local/bin:/usr/local/bin:/usr/bin:/bin"
+   cd /path/to/your/ComfyUI/directory
+   /home/your-username/.local/bin/comfy launch -- --listen --port 8188
+   ```
+
+   Make it executable:
+
+   ```bash
+   chmod +x /home/your-username/start_comfyui.sh
+   ```
+
+   Then use this service file instead:
+
+   ```
+   [Unit]
+   Description=ComfyUI Application
+   After=network.target
+
+   [Service]
+   Type=simple
+   User=your-username
+   Group=your-username
+   WorkingDirectory=/path/to/your/ComfyUI/directory
+   ExecStart=/home/your-username/start_comfyui.sh
+   Restart=always
+   RestartSec=10
+   StandardOutput=journal
+   StandardError=journal
+
+   [Install]
+   WantedBy=default.target
+   ```
+
+5. **Save the file** (Ctrl+X, then Y, then Enter in nano).
+
+6. **Reload systemd to recognize the new service:**
+
+   ```bash
+   sudo systemctl daemon-reload
+   ```
+
+7. **Enable the service to start at boot:**
+
+   ```bash
+   sudo systemctl enable comfyui.service
+   ```
+
+8. **Start the service:**
+
+   ```bash
+   sudo systemctl start comfyui.service
+   ```
+
+9. **Verify the service is running:**
+
+   ```bash
+   sudo systemctl status comfyui.service
+   ```
+
+10. **Check service logs if there are issues:**
+
+    ```bash
+    sudo journalctl -u comfyui.service -f
+    ```
+
+11. **Troubleshooting common issues:**
+
+    If you get an exit code 203 (EXEC), this usually means systemd can't find the executable. Make sure:
+    - The path to the `comfy` command is correct
+    - The PATH environment variable in the service includes the directory where `comfy` is installed
+    - The user specified has permission to access the executable
+
+12. **Test that your service works with Service Tray:**
+    - Add `ComfyUI = comfyui.service` to your `services.conf` file
+    - Click **Refresh Services** in the Service Tray menu
+    - You should now be able to manage the ComfyUI service from the tray
+
 ---
 
 ## Usage
